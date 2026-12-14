@@ -1,0 +1,391 @@
+---
+title: "FinalProject"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(lubridate)
+
+
+df <- read_tsv("neiss2025.tsv", col_types = cols(.default = "c"), quote = "") %>%
+  rename_with(~ str_remove_all(.x, '"')) %>%
+  mutate(Weight = as.numeric(Weight))
+  
+```
+# question 1 
+```{r}
+df <- df %>%
+mutate(Weight = as.numeric(Weight), 
+       date = mdy(Treatment_Date), 
+       month = month(date, label = TRUE), 
+       weekday = wday(date, label = TRUE))
+```
+
+```{r}
+df <- df %>% filter(!is.na(date), !is.na(Weight))
+
+```
+
+# Question 2 
+```{r}
+df <- df %>%
+  mutate(Age = as.numeric(Age), 
+         age = case_when (Age == 0 ~ NA,
+                          Age > 200 ~ (Age - 200)/12,
+                          TRUE ~ Age)
+                          )
+# Age Groups 
+df <- df %>%
+  mutate (age_group = cut(age, breaks = c(-Inf, 4, 14, 24, 44, 64, Inf), 
+          labels = c("0-4", "5-14", "15-24", "25-44", "45-64", "65+")))
+```
+
+
+#Question 3 
+```{r}
+
+library(tidyverse)
+url <- "https://bryantstats.github.io/math421/data/neiss/"
+
+body_lab <- read_csv(paste0(url, "body_part.csv"), col_types = cols(.default = "c"))
+sex_lab <- read_csv(paste0(url, "sex.csv"), col_types = cols(.default = "c"))
+diag_lab <- read_csv(paste0(url, "diagnosis.csv"), col_types = cols(.default = "c"))
+dispo_lab <- read_csv(paste0(url, "disposition.csv"), col_types = cols(.default = "c"))
+loc_lab <- read_csv(paste0(url, "location.csv"), col_types = cols(.default = "c"))
+
+
+## Check the column names first
+names(sex_lab); names(diag_lab); names(dispo_lab); names(loc_lab)
+
+
+#Join keys need to be text 
+df <- df %>%
+mutate(across(any_of(c("Body_Part", "Sex", "Diagnosis", "Disposition","Location")), as.character))
+nrow(df)
+
+
+
+df <- df %>%
+left_join(body_lab, by = "Body_Part") %>%
+left_join(sex_lab, by = "Sex") %>%
+left_join(diag_lab, by = "Diagnosis") %>%
+left_join(dispo_lab, by = "Disposition") %>%
+left_join(loc_lab, by = "Location")
+nrow(df) # must be the same
+
+
+
+df %>% select(Body_Part, body_part, Sex, sex, Diagnosis, diagnosis,
+Disposition, disposition, Location, location) %>% head()
+```
+#Question 4 
+```{r}
+df <- df %>%
+  mutate(sex =         na_if(sex, "Not recorded"), 
+         Race =        na_if(Race, "0"), 
+         location =    na_if(location, "Not recorded"), 
+         disposition = na_if(disposition, "Not recorded"), 
+         body_part =   na_if(body_part, "Not recorded"))
+
+#Check by counting NAs in each column
+df %>% summarise(sex         = sum(is.na(sex)),
+                 Race        = sum(is.na(Race)),
+                 location    = sum(is.na(location)),
+                 disposition = sum(is.na(disposition)),
+                 body_part   = sum(is.na(body_part)))
+```
+
+#Question 5 
+```{r}
+sum(df$Weight)
+```
+#Question 6 
+```{r}
+df %>%
+  group_by(month) %>%
+  summarise(estimate = sum(Weight)) %>%
+  arrange(desc(estimate))
+```
+
+# Question 7 
+```{r}
+df %>%
+  mutate(n_products = (Product_1 != "0") + (Product_2 != "0") + (Product_3 != "0")) %>%
+count(n_products) %>%
+mutate(percent = 100 * n / sum(n))
+```
+
+
+#PART 2 
+
+#Question 8-9
+```{r}
+library(tidyverse)
+
+url <- "https://bryantstats.github.io/math421/data/neiss/"
+products <- read_csv(paste0(url, "products.csv"), col_types = cols(.default = "c"))
+
+codes <- c("1267")   # replace with your product codes, as text
+
+topic <- map_dfr(2019:2025, function(y) {
+  read_tsv(paste0("neiss", y, ".tsv"), col_types = cols(.default = "c"), quote = "") %>%
+    rename_with(~ str_remove_all(.x, '"')) %>%
+    filter(Product_1 %in% codes | Product_2 %in% codes | Product_3 %in% codes)
+})
+
+dim(topic)
+```
+
+#Question 8-9 
+```{r}
+products %>% filter(str_detect(product, regex("soccer", ignore_case = TRUE)))
+```
+```{r}
+# Looking at how many soccer visits there are. 
+sum(topic$Disposition %in% c("2", "4", "5"))
+
+topic %>%
+  mutate(year = year(mdy(Treatment_Date))) %>%
+  count(year)
+```
+
+
+#Question 10 
+```{r}
+# weight, dates, etc. 
+topic <- topic %>%
+  mutate(Weight  = as.numeric(Weight), 
+         date    = mdy(Treatment_Date), 
+         month   = month(date, label = TRUE), 
+         weekday = wday(date, label = TRUE)) %>%
+  filter(!is.na(date), !is.na(Weight))
+
+# Age and age groups 
+topic <- topic %>%
+  mutate(Age = as.numeric(Age), 
+         age = case_when(Age == 0 ~ NA_real_,
+                         Age > 200 ~ (Age - 200) / 12, 
+                         TRUE     ~ Age), 
+         age_group = cut(age, breaks = c(-Inf,4, 14, 24, 44, 64, Inf), 
+                         labels = c("0-4", "5-14", "15-24", "25-44", "45-64", "65+")))
+
+# Labels 
+nrow(topic)
+topic <- topic %>% left_join(body_lab, by = "Body_Part")
+topic <- topic %>% left_join(sex_lab,  by = "Sex")
+topic <- topic %>% left_join(diag_lab, by = "Diagnosis")
+topic <- topic %>% left_join(disp_lab, by = "Disposition")
+topic <- topic %>% left_join(loc_lab,  by = "Location")
+nrow(topic)
+
+# Hidden missing values 
+topic <- topic %>%
+  mutate(sex = na_if(sex, "Not recorded"),
+         Race = na_if(Race, "0"),
+         location = na_if(location, "Not recorded"),
+         disposition = na_if(disposition, "Not recorded"),
+         body_part = na_if(body_part, "Not recorded"))
+
+# Year and target 
+topic <- topic %>%
+  mutate(year     = year(date),
+         admitted = case_when(Disposition %in% c("2", "4", "5") ~ "yes",
+                              Disposition == "1" ~ "no"))
+
+```
+
+# Question 11 
+```{r}
+# admitted cases must be 200 or more 
+names(topic)
+
+table(topic$admitted, useNA = "ifany")
+sum(topic$admitted == "yes", na.rm = TRUE)
+```
+#Question 12 
+```{r}
+write_rds(topic, "topic.rds")
+```
+
+#Question 13 
+```{r}
+topic %>%
+  group_by(year) %>%
+  summarise(cases = n(), estimate= sum(Weight))
+```
+
+#Question 14 
+```{r}
+topic %>%
+  group_by(sex) %>%
+  summarise(estimate = sum(Weight)) %>%
+  mutate(percent = 100 * estimate / sum(estimate))
+```
+ 
+#Question 15
+```{r}
+topic %>%
+  group_by(diagnosis) %>%
+  summarise(estimate = sum(Weight)) %>%
+  mutate(percent = round(100 * estimate / sum(estimate), 1)) %>%
+           slice_max(estimate, n = 5)
+```
+#Question 16 
+```{r}
+topic %>%
+  group_by(location) %>%
+  summarise(estimate = sum(Weight)) %>%
+  mutate(percent = round(100 * estimate / sum(estimate), 1)) %>%
+    arrange(desc(estimate))
+```
+
+#Question 17
+```{r}
+topic %>%
+  group_by(month) %>%
+  summarise(avg_per_year = sum(Weight) / 7) %>%
+  arrange(desc(avg_per_year))
+```
+
+#Question 18 
+```{r}
+topic %>%
+  filter(!is.na(admitted)) %>%
+  summarise(percent_admitted = 100 * sum(Weight[admitted == "yes"]) / sum(Weight))
+```
+
+```{r}
+# paragraph summarizing my findings: 
+
+# From 2019-2025 soccer caused an estimated 1.34 million U.S. Emergency room visits. Visits were the lowest in 2020, which makes sense because of COVID, no one was able to participate in sports. The highest was in 2024 and 2025. About 72% of visits were male and 27% were females. The most common injuries were sprains and strains at 24% with fractures at 22%. Most injuries happened while at a sports recreation facility (63%). Also, about 2.7% of visits ended in admission, transfer or observation, meaning that most soccer injuries were treated and released. Overall, soccer ER visits are common but rarely severe it seems, and most of them involve males.
+
+```
+
+
+#Question 20 
+```{r}
+topic %>%
+  group_by(year) %>%
+  summarise(estimate = sum(Weight)) %>%
+  ggplot(aes(x=year, y = estimate)) + 
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = 2019:2025) + 
+  scale_y_continuous(labels = scales :: comma) + 
+  labs(title = "Estimated Soccer ER Visits per Year, 2019-2025", 
+       x = "Year", 
+       y = "Estimated ER Visits")
+
+ggsave("fplot4.png", width = 8, height = 6, dpi = 300)
+```
+
+#Question 21
+```{r}
+topic %>%
+  group_by(month) %>%
+  summarise(avg_visits = sum(Weight) / 7) %>%
+  ggplot(aes(x = month, y = avg_visits)) + 
+  geom_col() + 
+  scale_y_continuous(labels = scales :: comma) + 
+  labs(title = "Average Estimated Soccer ER Visits per Month",
+       x = "Month", 
+       y = "Average ER Visits per Year")
+ggsave("fplot21.png", width = 8, height = 6, dpi = 300)
+```
+#Question 22
+```{r}
+topic %>%
+  filter(sex %in% c("Male", "Female")) %>%
+  ggplot(aes( x = age, weight = Weight)) + 
+  geom_histogram(binwidth = 2) + 
+  facet_wrap(~ sex, ncol = 1) + 
+  scale_y_continuous(labels = scales::comma) + 
+  labs(title = "Age of Distribution of Soccer ER Visits by Sex", 
+       x = "Age (years)", 
+       y = "Estimated ER Visits")
+
+ggsave("fplot22.png", width = 8, height = 6, dpi = 300)
+```
+# Question 23 
+```{r}
+topic %>%
+  filter(!is.na(age_group), !is.na(body_part)) %>%
+  group_by(age_group, body_part) %>%
+  summarise(estimate = sum(Weight), .groups = "drop") %>%
+  group_by(age_group) %>%
+  mutate(percent = 100 * estimate / sum(estimate)) %>%
+  ggplot(aes(x = age_group, y = body_part, fill = percent)) +
+  geom_tile() +
+  labs(title = "Body Part Injured by Age Group (Soccer)",
+       x = "Age group", y = "Body part", fill = "% within\nage group")
+```
+#Question 24
+```{r}
+topic %>%
+  filter(!is.na(age_group), !is.na(diagnosis)) %>%
+  mutate(diagnosis = fct_lump_n(diagnosis, 5, w = Weight )) %>%
+  group_by(age_group, diagnosis) %>%
+  summarise(estimate = sum(Weight), .groups = "drop") %>%
+  ggplot(aes(x = age_group, y = estimate, fill = diagnosis)) +
+  
+  geom_col(position = "fill") + 
+  scale_y_continuous(labels = scales::percent) + 
+  labs(title = "Top 5 Diagnoses by Age Group (Soccer)",        x = "Age group", 
+       y = "Share of ER Visits", fill = "diagnosis")
+```
+# Question 25
+```{r}
+topic %>%
+  filter(!is.na(admitted), !is.na(age_group), sex %in% c("Male", "Female")) %>%
+  group_by(age_group, sex) %>%
+  summarise(percent_admitted = 100 * sum(Weight[admitted == "yes"]) / sum(Weight), 
+            .groups = "drop") %>%
+  ggplot(aes(x = age_group, y = percent_admitted, fill = sex)) + 
+  geom_col(position = "dodge") + 
+  labs(title = "Percent Admitted by Age Group and Sex",
+       x = "Age Group", 
+       y = "% Admitted",
+       fill = "Sex")
+```
+#Question 26 
+
+```{r}
+topic %>%
+  filter(!is.na(location), sex %in% c("Male", "Female")) %>% 
+  group_by(sex, location) %>%
+  summarise(estimate = sum(Weight), .groups = "drop") %>%
+  ggplot(aes(x = location, y = estimate)) + 
+  geom_col() + 
+  facet_wrap(~sex) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::comma) + 
+  labs(title = "Location of Soccer Injuries by Sex", 
+       x = "Location", 
+       y = "Estimated ER Visits")
+```
+
+# Question 27
+```{r}
+topic_long <- topic %>%
+  pivot_longer(c(Product_1, Product_2, Product_3), 
+               names_to = "slot", values_to = "Product") %>%
+  filter(Product !="0", !Product %in% codes)
+
+topic_long <- topic_long %>% left_join(products, by = "Product")
+
+topic_long %>%
+  group_by(product) %>%
+  summarise(estimate = sum(Weight)) %>%
+  slice_max(estimate, n = 10) %>%
+  ggplot(aes( x = estimate, y = reorder(product, estimate))) + 
+  geom_col() +
+  scale_y_discrete(labels = function(x) str_trunc(x,30)) +
+  scale_x_continuous(labels = scales:: comma) + 
+    labs(title = "Top 10 Other Products in Soccer ER Visits", 
+         x = "Estimated ER Visits",
+         y = "Product")
+```
+
+
