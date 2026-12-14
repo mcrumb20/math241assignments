@@ -14,3 +14,5 @@
 [Assignment 12](assignment12.html)
 [Midterm Code](midterm_toc.html)
 [Midterm Presentation](Midterm_R_Presentation.html)
+[Final Code](Final Project.html)
+[Final Presentation](Final-Presentation-421.html)
