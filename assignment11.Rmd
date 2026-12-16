@@ -35,17 +35,102 @@ install.packages("mlbench")
 library(caret)
 library(mlbench)
 library(tidyverse)
-data(PimaIndiansDiabetes)
-df <- tibble(PimaIndiansDiabetes)
+
+df <- read_csv("https://bryantstats.github.io/math421/data/PimaIndiansDiabetes.csv")
 ```
+
+```{r}
+df$diabetes <- as.factor(df$diabetes)
+```
+
 
 Train and Test a decision tree and a random forest with caret. Plot the variable importance of these models.
 
 ```{r}
+set.seed(123)
+
+train_index <- createDataPartition(df$diabetes, p=0.8, list = FALSE)
+
+train <- df[train_index, ]
+test <- df[-train_index, ]
+```
 
 
+
+```{r}
+tree_model <- train(
+  diabetes ~ ., 
+  data = train,
+  method = "rpart"
+)
+
+tree_pred <- predict(tree_model, test)
+
+confusionMatrix(tree_pred, test$diabetes)
+
+plot(varImp(tree_model))
+
+```
+
+```{r}
+rf_model <- train(
+  diabetes ~ ., 
+  data = train, 
+  method = "ranger",
+  importance = "impurity"
+)
+
+rf_pred <- predict (rf_model, test)
+
+confusionMatrix(rf_pred, test$diabetes)
+
+plot(varImp(rf_model))
 ```
 
 2.  Train and Test a `glmnet` model. Plot the variable importance of the model.
 
+```{r}
+glmnet_model <- train(
+  diabetes ~ ., 
+  data = train, 
+  method = "glmnet"
+)
+
+glmnet_pred <- predict(glmnet_model, test)
+
+confusionMatrix(glmnet_pred, test$diabetes)
+
+plot(varImp(glmnet_model))
+```
+
+
 3.  Train and test two models that are not `ranger`, `glmnet` or `rpart` with caret. If possible, plot the variable importance of the model.
+
+
+```{r}
+knn_model <- train ( 
+  diabetes ~.,
+  data = train, 
+  method = "knn", 
+  preProcess = c("center", "scale")
+  )
+
+knn_pred <- predict(knn_model,test)
+
+confusionMatrix(knn_pred, test$diabetes) 
+
+```
+```{r}
+log_model <-train( 
+  diabetes~ ., 
+  data = train, 
+  method = "glm", 
+  family = "binomial"
+  )
+log_pred <- predict(log_model, test) 
+
+confusionMatrix(log_pred, test$diabetes)
+
+plot(varImp(log_model))
+```
+
